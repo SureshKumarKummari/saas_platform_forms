@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="card shadow">
+    <div class="card-body">
+        <h3 class="mb-4">{{ form.title }}</h3>
+
+        {% if errors %}
+        <div class="alert alert-danger">
+            <div class="fw-semibold mb-1">Please fix the following:</div>
+            <ul class="mb-0 ps-3">
+                {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+
+            {% for field in form.fields.all %}
+                {% with cfg=field.config %}
+                <div class="mb-3">
+                    {% if field.field_type == 'checkbox' %}
+                        <div class="form-check">
+                            <input type="checkbox" name="field_{{ field.id }}" value="on" class="form-check-input" id="field_{{ field.id }}">
+                            <label class="form-check-label" for="field_{{ field.id }}">
+                                {{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}
+                            </label>
+                        </div>
+
+                    {% elif field.field_type == 'checkbox_group' %}
+                        <span class="form-label d-block">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</span>
+                        {% for choice in cfg.choices %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="field_{{ field.id }}" value="{{ choice }}" id="field_{{ field.id }}_{{ forloop.counter }}">
+                            <label class="form-check-label" for="field_{{ field.id }}_{{ forloop.counter }}">{{ choice }}</label>
+                        </div>
+                        {% empty %}
+                        <p class="text-muted small mb-0">No options configured.</p>
+                        {% endfor %}
+
+                    {% elif field.field_type == 'radio' %}
+                        <span class="form-label d-block">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</span>
+                        {% for choice in cfg.choices %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="field_{{ field.id }}" value="{{ choice }}" id="field_{{ field.id }}_{{ forloop.counter }}" {% if field.required and forloop.first %}required{% endif %}>
+                            <label class="form-check-label" for="field_{{ field.id }}_{{ forloop.counter }}">{{ choice }}</label>
+                        </div>
+                        {% empty %}
+                        <p class="text-muted small mb-0">No options configured.</p>
+                        {% endfor %}
+
+                    {% elif field.field_type == 'select' %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <select name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-select" {% if field.required %}required{% endif %}>
+                            {% if not field.required %}<option value="">—</option>{% endif %}
+                            {% for choice in cfg.choices %}
+                            <option value="{{ choice }}">{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if not cfg.choices %}
+                        <p class="text-muted small mt-1 mb-0">No options configured.</p>
+                        {% endif %}
+
+                    {% elif field.field_type == 'text' %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <input type="text" name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-control"
+                            {% if "min_length" in cfg %}minlength="{{ cfg.min_length }}"{% endif %}
+                            {% if "max_length" in cfg %}maxlength="{{ cfg.max_length }}"{% endif %}
+                            {% if field.required %}required{% endif %}>
+
+                    {% elif field.field_type == 'number' %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <input type="number" name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-control"
+                            {% if "min" in cfg %}min="{{ cfg.min }}"{% endif %}
+                            {% if "max" in cfg %}max="{{ cfg.max }}"{% endif %}
+                            {% if cfg.integer_only %}step="1"{% else %}step="any"{% endif %}
+                            {% if field.required %}required{% endif %}>
+
+                    {% elif field.field_type == 'email' %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <input type="email" name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-control"
+                            {% if "min_length" in cfg %}minlength="{{ cfg.min_length }}"{% endif %}
+                            {% if "max_length" in cfg %}maxlength="{{ cfg.max_length }}"{% endif %}
+                            {% if field.required %}required{% endif %}>
+
+                    {% elif field.field_type == 'textarea' %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <textarea name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-control" rows="3"
+                            {% if "min_length" in cfg %}minlength="{{ cfg.min_length }}"{% endif %}
+                            {% if "max_length" in cfg %}maxlength="{{ cfg.max_length }}"{% endif %}
+                            {% if field.required %}required{% endif %}></textarea>
+
+                    {% elif field.field_type == 'file' %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <input type="file" name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-control"
+                            {% with acc=field.file_accept_attr %}{% if acc %}accept="{{ acc }}"{% endif %}{% endwith %}
+                            {% if field.required %}required{% endif %}>
+                        {% if cfg.allowed_extensions %}
+                        <div class="form-text">Allowed types: {{ cfg.allowed_extensions }}</div>
+                        {% endif %}
+                        {% if cfg.max_file_size_mb %}
+                        <div class="form-text">Max size: {{ cfg.max_file_size_mb }} MB</div>
+                        {% endif %}
+
+                    {% else %}
+                        <label class="form-label" for="field_{{ field.id }}">{{ field.label }}{% if field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                        <input type="text" name="field_{{ field.id }}" id="field_{{ field.id }}" class="form-control" {% if field.required %}required{% endif %}>
+                    {% endif %}
+                </div>
+                {% endwith %}
+            {% endfor %}
+
+            <button class="btn btn-primary w-100" type="submit">Submit</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

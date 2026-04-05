@@ -1,0 +1,339 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="mb-0">Form builder</h2>
+        <p class="text-muted mb-0">{{ form.title }}</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+</div>
+
+{% if response_count %}
+<div class="alert alert-warning">
+    This form already has <strong>{{ response_count }}</strong> submission(s). Saving replaces all field definitions;
+    old answers stay in the database but column labels in exports depend on current field names.
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+<p class="text-muted small">Add several fields, watch the live preview, then save everything at once.</p>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <form method="post" id="builder-form" class="mb-3">
+            {% csrf_token %}
+            <input type="hidden" name="field_count" id="field_count" value="0">
+
+            <div id="field-rows" class="mb-3"></div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btn-add-field">+ Add field</button>
+                <button type="submit" class="btn btn-success btn-sm">Save all fields</button>
+            </div>
+        </form>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm sticky-lg-top" style="top: 1rem;">
+            <div class="card-header py-2"><strong>Live preview</strong> <span class="text-muted small">(read-only)</span></div>
+            <div class="card-body" id="live-preview">
+                <p class="text-muted small mb-0">Add a field to see the preview.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<template id="row-template">
+    <div class="field-row card mb-2 border">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small mb-0">Label</label>
+                    <input type="text" class="form-control form-control-sm" data-f="label" placeholder="Question text">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small mb-0">Type</label>
+                    <select class="form-select form-select-sm field-type-select" data-f="type">
+                        <option value="text">Text</option>
+                        <option value="textarea">Text area</option>
+                        <option value="number">Number</option>
+                        <option value="email">Email</option>
+                        <option value="checkbox">Single checkbox</option>
+                        <option value="checkbox_group">Multiple checkboxes</option>
+                        <option value="radio">Radio buttons</option>
+                        <option value="select">Dropdown</option>
+                        <option value="file">File upload</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-0">Required</label>
+                    <select class="form-select form-select-sm" data-f="required">
+                        <option value="">No</option>
+                        <option value="on">Yes</option>
+                    </select>
+                </div>
+                <div class="col-md-1 text-end">
+                    <button type="button" class="btn btn-sm btn-outline-danger" title="Remove" onclick="removeFieldRow(this)">&times;</button>
+                </div>
+            </div>
+
+            <div class="extra-block extra-choices mt-2" hidden>
+                <label class="form-label small mb-0">Choices (one per line)</label>
+                <textarea class="form-control form-control-sm font-monospace" rows="3" data-f="choices" placeholder="Option A&#10;Option B"></textarea>
+            </div>
+
+            <div class="extra-block extra-text mt-2" hidden>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small mb-0">Min length</label>
+                        <input type="number" class="form-control form-control-sm" data-f="min_length" min="0" placeholder="—">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small mb-0">Max length</label>
+                        <input type="number" class="form-control form-control-sm" data-f="max_length" min="0" placeholder="—">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-0">Regex (Python)</label>
+                        <input type="text" class="form-control form-control-sm font-monospace" data-f="regex" placeholder="optional">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-0">Regex error message</label>
+                        <input type="text" class="form-control form-control-sm" data-f="regex_message" placeholder="optional">
+                    </div>
+                </div>
+            </div>
+
+            <div class="extra-block extra-number mt-2" hidden>
+                <div class="row g-2 align-items-center">
+                    <div class="col-4">
+                        <label class="form-label small mb-0">Min</label>
+                        <input type="text" class="form-control form-control-sm" data-f="num_min" placeholder="—">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small mb-0">Max</label>
+                        <input type="text" class="form-control form-control-sm" data-f="num_max" placeholder="—">
+                    </div>
+                    <div class="col-4">
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="checkbox" data-f="integer_only" id="">
+                            <label class="form-check-label small">Integers only</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="extra-block extra-file mt-2" hidden>
+                <div class="row g-2">
+                    <div class="col-12">
+                        <label class="form-label small mb-0">Allowed extensions</label>
+                        <input type="text" class="form-control form-control-sm" data-f="allowed_extensions" placeholder="pdf, png, jpg">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-0">Max size (MB)</label>
+                        <input type="number" class="form-control form-control-sm" data-f="max_file_size_mb" min="0" step="0.1" placeholder="—">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+{{ initial_fields|json_script:"initial-fields-json" }}
+
+<script>
+(function () {
+    var CHOICE_TYPES = ['radio', 'select', 'checkbox_group'];
+    var previewTimer = null;
+
+    function q(row, sel) { return row.querySelector(sel); }
+    function qAll(row, sel) { return row.querySelectorAll(sel); }
+
+    function renumberRows() {
+        var rows = document.querySelectorAll('#field-rows .field-row');
+        rows.forEach(function (row, i) {
+            row.querySelectorAll('[data-f]').forEach(function (el) {
+                el.name = 'f' + i + '_' + el.getAttribute('data-f');
+            });
+        });
+        document.getElementById('field_count').value = rows.length;
+    }
+
+    function syncRowPanels(row) {
+        var t = q(row, '.field-type-select').value;
+        q(row, '.extra-choices').hidden = CHOICE_TYPES.indexOf(t) === -1;
+        var textish = ['text', 'textarea', 'email'].indexOf(t) !== -1;
+        q(row, '.extra-text').hidden = !textish;
+        q(row, '.extra-number').hidden = t !== 'number';
+        q(row, '.extra-file').hidden = t !== 'file';
+    }
+
+    function fillRowFromData(row, d) {
+        d = d || {};
+        var cfg = d.config || {};
+        q(row, '[data-f="label"]').value = d.label || '';
+        q(row, '.field-type-select').value = d.field_type || 'text';
+        q(row, '[data-f="required"]').value = d.required ? 'on' : '';
+        var ch = cfg.choices;
+        q(row, '[data-f="choices"]').value = Array.isArray(ch) ? ch.join('\n') : '';
+        if (cfg.min_length != null) q(row, '[data-f="min_length"]').value = cfg.min_length;
+        if (cfg.max_length != null) q(row, '[data-f="max_length"]').value = cfg.max_length;
+        q(row, '[data-f="regex"]').value = cfg.regex || '';
+        q(row, '[data-f="regex_message"]').value = cfg.regex_message || '';
+        if (cfg.min != null) q(row, '[data-f="num_min"]').value = cfg.min;
+        if (cfg.max != null) q(row, '[data-f="num_max"]').value = cfg.max;
+        q(row, '[data-f="integer_only"]').checked = !!cfg.integer_only;
+        var ext = cfg.allowed_extensions;
+        q(row, '[data-f="allowed_extensions"]').value = Array.isArray(ext) ? ext.join(' ') : (ext || '');
+        if (cfg.max_file_size_mb != null) q(row, '[data-f="max_file_size_mb"]').value = cfg.max_file_size_mb;
+        syncRowPanels(row);
+    }
+
+    function addFieldRow(data) {
+        var tpl = document.getElementById('row-template');
+        var node = tpl.content.cloneNode(true);
+        var row = node.querySelector('.field-row');
+        document.getElementById('field-rows').appendChild(node);
+        row = document.getElementById('field-rows').lastElementChild;
+        fillRowFromData(row, data);
+        q(row, '.field-type-select').addEventListener('change', function () {
+            syncRowPanels(row);
+            schedulePreview();
+        });
+        row.querySelectorAll('[data-f], .field-type-select').forEach(function (el) {
+            el.addEventListener('input', schedulePreview);
+            el.addEventListener('change', schedulePreview);
+        });
+        renumberRows();
+        schedulePreview();
+        return row;
+    }
+
+    window.removeFieldRow = function (btn) {
+        var row = btn.closest('.field-row');
+        if (row) {
+            row.remove();
+            renumberRows();
+            schedulePreview();
+        }
+    };
+
+    function esc(s) {
+        if (!s) return '';
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
+
+    function buildPreviewHtml() {
+        var rows = document.querySelectorAll('#field-rows .field-row');
+        if (!rows.length) {
+            return '<p class="text-muted small mb-0">Add a field to see the preview.</p>';
+        }
+        var parts = ['<div class="preview-form">'];
+        rows.forEach(function (row) {
+            var label = (q(row, '[data-f="label"]').value || '').trim();
+            var t = q(row, '.field-type-select').value;
+            var req = q(row, '[data-f="required"]').value === 'on';
+            var star = req ? ' <span class="text-danger">*</span>' : '';
+            var lid = 'pv_' + Math.random().toString(36).slice(2);
+            if (!label) label = '(unnamed field)';
+            parts.push('<div class="mb-3">');
+
+            if (t === 'checkbox') {
+                parts.push('<div class="form-check">');
+                parts.push('<input class="form-check-input" type="checkbox" disabled id="' + lid + '">');
+                parts.push('<label class="form-check-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('</div>');
+            } else if (t === 'checkbox_group') {
+                parts.push('<span class="form-label d-block">' + esc(label) + star + '</span>');
+                var lines = (q(row, '[data-f="choices"]').value || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+                if (!lines.length) lines = ['(add choices)'];
+                lines.forEach(function (c, i) {
+                    var id = lid + '_' + i;
+                    parts.push('<div class="form-check"><input class="form-check-input" type="checkbox" disabled id="' + id + '">');
+                    parts.push('<label class="form-check-label" for="' + id + '">' + esc(c) + '</label></div>');
+                });
+            } else if (t === 'radio') {
+                parts.push('<span class="form-label d-block">' + esc(label) + star + '</span>');
+                var rlines = (q(row, '[data-f="choices"]').value || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+                if (!rlines.length) rlines = ['(add choices)'];
+                rlines.forEach(function (c, i) {
+                    var id = lid + '_' + i;
+                    parts.push('<div class="form-check"><input class="form-check-input" type="radio" disabled name="' + lid + '" id="' + id + '">');
+                    parts.push('<label class="form-check-label" for="' + id + '">' + esc(c) + '</label></div>');
+                });
+            } else if (t === 'select') {
+                parts.push('<label class="form-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('<select class="form-select form-select-sm" disabled id="' + lid + '">');
+                if (!req) parts.push('<option>—</option>');
+                var slines = (q(row, '[data-f="choices"]').value || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+                if (!slines.length) slines.push('(add choices)');
+                slines.forEach(function (c) { parts.push('<option>' + esc(c) + '</option>'); });
+                parts.push('</select>');
+            } else if (t === 'textarea') {
+                parts.push('<label class="form-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('<textarea class="form-control form-control-sm" disabled rows="2" id="' + lid + '"></textarea>');
+            } else if (t === 'number') {
+                parts.push('<label class="form-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('<input type="number" class="form-control form-control-sm" disabled id="' + lid + '">');
+            } else if (t === 'email') {
+                parts.push('<label class="form-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('<input type="email" class="form-control form-control-sm" disabled id="' + lid + '">');
+            } else if (t === 'file') {
+                parts.push('<label class="form-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('<input type="file" class="form-control form-control-sm" disabled id="' + lid + '">');
+                var ext = (q(row, '[data-f="allowed_extensions"]').value || '').trim();
+                if (ext) parts.push('<div class="form-text small">Allowed: ' + esc(ext) + '</div>');
+            } else {
+                parts.push('<label class="form-label" for="' + lid + '">' + esc(label) + star + '</label>');
+                parts.push('<input type="text" class="form-control form-control-sm" disabled id="' + lid + '">');
+            }
+            parts.push('</div>');
+        });
+        parts.push('</div><p class="small text-muted mt-2 mb-0">Preview only — not saved until you click Save all fields.</p>');
+        return parts.join('');
+    }
+
+    function schedulePreview() {
+        if (previewTimer) clearTimeout(previewTimer);
+        previewTimer = setTimeout(function () {
+            document.getElementById('live-preview').innerHTML = buildPreviewHtml();
+        }, 120);
+    }
+
+    document.getElementById('btn-add-field').addEventListener('click', function () {
+        addFieldRow(null);
+    });
+
+    document.getElementById('builder-form').addEventListener('submit', function (e) {
+        renumberRows();
+        var rows = document.querySelectorAll('#field-rows .field-row');
+        var msgs = [];
+        rows.forEach(function (row, idx) {
+            var label = (q(row, '[data-f="label"]').value || '').trim();
+            var t = q(row, '.field-type-select').value;
+            if (!label) return;
+            if (CHOICE_TYPES.indexOf(t) === -1) return;
+            var raw = (q(row, '[data-f="choices"]').value || '').trim();
+            if (!raw) msgs.push('Row ' + (idx + 1) + ' (“' + label + '”): add choices (one per line).');
+        });
+        if (msgs.length) {
+            e.preventDefault();
+            alert(msgs.join('\n'));
+        }
+    });
+
+    var initialEl = document.getElementById('initial-fields-json');
+    var initial = initialEl ? JSON.parse(initialEl.textContent) : [];
+    if (initial.length) {
+        initial.forEach(function (d) { addFieldRow(d); });
+    } else {
+        addFieldRow(null);
+        addFieldRow(null);
+    }
+})();
+</script>
+{% endblock %}

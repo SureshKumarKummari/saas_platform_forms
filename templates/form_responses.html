@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="mb-0">Submissions</h2>
+        <p class="text-muted mb-0">{{ form.title }}</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'form_export_csv' form.id %}" class="btn btn-outline-success btn-sm">Download CSV</a>
+        <a href="{% url 'form_analytics' form.id %}" class="btn btn-outline-info btn-sm">Analytics</a>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+    </div>
+</div>
+
+{% if not field_labels %}
+<div class="alert alert-warning">This form has no fields yet. <a href="{% url 'form_builder' form.id %}">Open form builder</a> to add fields.</div>
+{% endif %}
+
+{% if page_obj.paginator.count == 0 %}
+<p class="text-muted">No submissions yet. Share your public link from the dashboard to collect responses.</p>
+{% else %}
+<div class="card shadow">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col" class="text-nowrap">Submitted</th>
+                        {% for label in field_labels %}
+                        <th scope="col">{{ label }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <td class="text-nowrap small text-muted">{{ row.submitted_at|date:"Y-m-d H:i" }}</td>
+                        {% for cell in row.cells %}
+                        <td class="small">{{ cell|default:"—" }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="card-footer d-flex justify-content-between align-items-center">
+        <span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</span>
+        <nav>
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

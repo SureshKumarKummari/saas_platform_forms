@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between mb-3">
+    <h2>Your forms</h2>
+    <a href="{% url 'create_form' %}" class="btn btn-success">+ Create form</a>
+</div>
+
+{% if not forms %}
+<p class="text-muted">No forms yet. Create one to get started.</p>
+{% endif %}
+
+<div class="row">
+    {% for form in forms %}
+    <div class="col-lg-6 col-xl-4">
+        <div class="card shadow mb-3">
+            <div class="card-body">
+                <h5 class="card-title">{{ form.title }}</h5>
+
+                <label class="form-label small text-muted mb-1">Public URL</label>
+                <div class="input-group input-group-sm mb-2">
+                    {% url 'public_form' form.public_id as public_path %}
+                    <input type="text" class="form-control font-monospace small" readonly
+                           value="{{ request.scheme }}://{{ request.get_host }}{{ public_path }}"
+                           id="public-url-{{ form.id }}">
+                    <button type="button" class="btn btn-outline-primary"
+                            data-copy-target="public-url-{{ form.id }}"
+                            onclick="copyPublicUrl(this)">Copy</button>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'public_form' form.public_id %}" class="btn btn-primary btn-sm" target="_blank" rel="noopener">Open form</a>
+                    <a href="{% url 'form_responses' form.id %}" class="btn btn-secondary btn-sm">Submissions</a>
+                    <a href="{% url 'form_builder' form.id %}" class="btn btn-outline-secondary btn-sm">Form builder</a>
+                    <a href="{% url 'form_analytics' form.id %}" class="btn btn-outline-info btn-sm">Analytics</a>
+                    <a href="{% url 'form_export_csv' form.id %}" class="btn btn-outline-success btn-sm">CSV</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<script>
+function copyPublicUrl(btn) {
+    var id = btn.getAttribute('data-copy-target');
+    var input = document.getElementById(id);
+    if (!input) return;
+    var url = input.value;
+    var done = function () {
+        var prev = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('btn-success');
+        btn.classList.remove('btn-outline-primary');
+        setTimeout(function () {
+            btn.textContent = prev;
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-outline-primary');
+        }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(function () {
+            fallbackCopy(input, done);
+        });
+    } else {
+        fallbackCopy(input, done);
+    }
+}
+function fallbackCopy(input, done) {
+    input.select();
+    input.setSelectionRange(0, 99999);
+    try {
+        document.execCommand('copy');
+        done();
+    } catch (e) {
+        alert('Copy failed — select the URL and copy manually.');
+    }
+}
+</script>
+
+{% endblock %}
